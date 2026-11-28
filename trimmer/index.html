@@ -111,6 +111,15 @@ pre.json { margin: 0; font: 12px var(--mono); background: #fff; border: 1px soli
 </head>
 <body>
 
+<!-- Switched off: shown instead of everything else, and nothing is asked from the website -->
+<section class="screen" id="s-off" hidden>
+  <div class="bar"><h1>Grid Trimmer</h1></div>
+  <div class="main"><div class="center">
+    <p class="say">The trimmer is switched off for now.</p>
+    <p class="hint">There is nothing to do here. Check back later.</p>
+  </div></div>
+</section>
+
 <!-- 0. Your code (once: kept on this phone) -->
 <section class="screen" id="s-code" hidden>
   <div class="bar"><h1>Your code</h1></div>
@@ -539,7 +548,10 @@ function clearVideo() {
   $("file").value = ""; firstBeat = null; bpm = null; peaks = peakMin = raw = onset = null;
 }
 
-if (REAL && !store.get("trimCode")) askCode(); else loadNext();
+// CHANGE HERE: true = the trimmer works again (the website must also have the trim requests back in links-api.mjs)
+const TRIMMER_ON = false;
+if (!TRIMMER_ON) show("off");
+else if (REAL && !store.get("trimCode")) askCode(); else loadNext();
 </script>
 </body>
 </html>
