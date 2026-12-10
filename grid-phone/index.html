@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Grid Phone</title>
+<!-- NEW FILE: the Grid Player's recording step on a phone or tablet (test version: pretend links, nothing is sent).
+     Hold the round button and say the action: the phone writes your words as you talk (the browser's own speech-to-text,
+     free, no key). Let go, tap where it happens, the picture zooms in, tap the exact cell. At the end everything is one
+     text in the shape the comic server's transcript prompt expects (remotionSarah prompts/transcript-to-json.md).
+     No recording, no transcription website. This page makes no requests to the website at all. -->
+<style>
+:root{color-scheme:dark;--bg:#121210;--panel:#1d1d1a;--line:#34342f;--ink:#f2efe8;--muted:#a5a298;--red:#ff4d3d;--amber:#ffb020;--green:#3fd17a;--blue:#5aa9ff}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+input,textarea{-webkit-user-select:text;user-select:text}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
+button:active{filter:brightness(1.3)}
+button:disabled{opacity:.4}
+.screen{height:100%;display:flex;flex-direction:column;max-width:760px;margin:0 auto;padding:max(10px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.muted{color:var(--muted)}
+.big{font-size:clamp(26px,7vw,40px);line-height:1.08;letter-spacing:-.02em;margin:0}
+/* start */
+#s-start{justify-content:center;gap:18px;overflow-y:auto}
+.field{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
+.field input,.field select{font:inherit;font-size:18px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:48px;padding:0 12px}
+.open{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--ink);color:var(--bg);border-radius:16px;min-height:64px;font-weight:700;font-size:18px;cursor:pointer}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+.quiet{background:none;border:none;color:var(--blue);text-decoration:underline;min-height:40px}
+#noSpeech{color:var(--amber);font-size:14px;margin:0}
+/* record */
+.top{display:flex;align-items:center;gap:10px;padding-bottom:8px}
+.top .who{flex:1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .who small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+#finishBtn{background:var(--green);color:#0d1a12;border:none;font-weight:700}
+#stage{position:relative;flex:1;min-height:0;background:#000;border-radius:14px;overflow:hidden;touch-action:none}
+#v{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#ov,#zoom{position:absolute;inset:0;width:100%;height:100%}
+#banner{position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:8px 16px;border-radius:999px;font-weight:700;background:rgba(0,0,0,.72);white-space:nowrap;pointer-events:none}
+#banner.wait{color:var(--amber)}
+#banner.talk{color:#fff;background:var(--red)}
+#banner.where{color:#111;background:var(--amber)}
+#banner.low{top:auto;bottom:14px}
+#words{position:absolute;left:12px;right:12px;bottom:12px;background:rgba(0,0,0,.78);border-radius:12px;padding:10px 14px;font-size:22px;font-weight:700;text-align:center;pointer-events:none;overflow-wrap:anywhere}
+#words.empty{color:var(--muted);font-size:16px;font-weight:400}
+#saidRow{display:flex;align-items:center;gap:8px;padding-top:8px}
+#said{flex:1;font-size:20px;font-weight:700;color:var(--amber);overflow-wrap:anywhere}
+#whereBar{display:flex;gap:8px;padding-top:8px}
+#whereBar button{flex:1}
+.bar{display:flex;align-items:center;gap:10px;padding-top:8px}
+#playBtn{width:52px;flex:none;font-size:20px;padding:0}
+#seek{flex:1;accent-color:var(--amber);height:44px}
+#time{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.bottom{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;padding-top:8px}
+#acts{list-style:none;margin:0;padding:0;max-height:min(24vh,190px);overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+#acts:empty::before{content:"No actions yet. Pause where an action is, hold the round button and say it.";color:var(--muted);font-size:14px}
+#acts li{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px 4px 4px 10px;font-size:14px}
+#acts li .t{flex:1;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#acts li b{color:var(--amber)}
+#acts li button{min-height:36px;padding:0 10px;border-radius:9px}
+#mic{width:96px;height:96px;border-radius:50%;padding:0;border:4px solid #fff;background:var(--red);font-weight:800;font-size:14px;line-height:1.1;touch-action:none;flex:none;box-shadow:0 0 0 0 rgba(255,77,61,.5)}
+#mic[data-st=wait]{background:var(--amber);color:#111}
+#mic[data-st=talk]{background:#fff;color:var(--red);animation:pulse 1s infinite}
+#mic[data-st=off]{opacity:.35}
+#mic[data-st=type]{background:var(--blue);color:#06182c}
+@keyframes pulse{50%{box-shadow:0 0 0 14px rgba(255,77,61,.25)}}
+@media(prefers-reduced-motion:reduce){#mic[data-st=talk]{animation:none}}
+/* type box */
+#typeDlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:max(60px,env(safe-area-inset-top,0px)) 16px 16px;z-index:5}
+#typeForm{width:min(520px,100%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+#typeForm b{font-size:18px}
+#typeIn{font:inherit;font-size:20px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;min-height:52px;padding:0 12px}
+#typeForm .row button[type=submit]{background:var(--green);color:#0d1a12;border:none;font-weight:700}
+#toast{position:fixed;left:50%;bottom:calc(130px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:15px;max-width:90vw;text-align:center;pointer-events:none;transition:opacity .25s;opacity:0;z-index:9}
+#toast.on{opacity:1}
+/* done */
+#s-done{gap:14px;overflow-y:auto}
+#outText{width:100%;min-height:220px;flex:1;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;resize:none}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row button{flex:1}
+#copyBtn,#nextBtn{background:var(--ink);color:var(--bg);border:none;font-weight:700}
+</style>
+</head>
+<body>
+
+<section id="s-start" class="screen">
+  <h1 class="big">Record the actions</h1>
+  <label class="field">Name of the dancer (pretend link)<input id="nameIn" type="text" autocomplete="off" value="Mock Anna"></label>
+  <label class="field">Language you talk in<select id="langIn"><option value="en-US">English</option><option value="fr-FR">Français</option></select></label>
+  <label class="open" for="file">📂 Open the video from your gallery</label>
+  <input id="file" type="file" accept="video/*">
+  <button id="testBtn" class="quiet">or use the test video</button>
+  <p id="noSpeech" hidden>This browser can't turn speech into text, so you will type the actions instead. Chrome on Android or Safari on iPhone can.</p>
+  <p class="muted" style="margin:0;font-size:14px">Test version: nothing is sent. Every video stops at 18.5 seconds.</p>
+</section>
+
+<section id="s-rec" class="screen" hidden>
+  <div class="top">
+    <div class="who"><span id="recName"></span><small id="count">No actions yet</small></div>
+    <button id="finishBtn">Finish ✓</button>
+  </div>
+  <div id="stage">
+    <video id="v" playsinline webkit-playsinline preload="auto"></video>
+    <canvas id="ov"></canvas>
+    <canvas id="zoom" hidden></canvas>
+    <div id="banner" hidden></div>
+    <div id="words" hidden></div>
+  </div>
+  <div id="saidRow" hidden><span id="said"></span><button id="sayAgain">🎤 Say again</button><button id="typeIt">⌨ Type it</button></div>
+  <div id="whereBar" hidden><button id="zoomOut" hidden>◂ Zoom out</button><button id="noPlace">No place</button><button id="cancelAct">Cancel</button></div>
+  <div id="playRow" class="bar">
+    <button id="playBtn" aria-label="Play">▶</button>
+    <input id="seek" type="range" min="0" max="18.5" step="0.01" value="0">
+    <span id="time">0.00 s</span>
+  </div>
+  <div class="bottom">
+    <ol id="acts"></ol>
+    <button id="mic" data-st="idle">Hold to talk</button>
+  </div>
+</section>
+
+<section id="s-done" class="screen" hidden>
+  <h1 class="big">The text for the server</h1>
+  <p class="muted" style="margin:0">This is what Send will send as the transcript, in the shape the comic server reads. You can still change it here.</p>
+  <textarea id="outText" spellcheck="false"></textarea>
+  <div class="row"><button id="copyBtn">Copy text</button></div>
+  <div class="row"><button id="backRec">◂ Back to recording</button><button id="nextBtn">Next video ▸</button></div>
+</section>
+
+<div id="typeDlg" hidden>
+  <form id="typeForm">
+    <b id="typeTitle">Type the action</b>
+    <input id="typeIn" type="text" autocomplete="off" autocapitalize="none" enterkeyhint="done" placeholder="e.g. kick out">
+    <div class="row"><button type="button" id="typeCancel">Cancel</button><button type="submit">✓ OK</button></div>
+  </form>
+</div>
+
+<div id="toast"></div>
+
+<script>
+{
+const END = 18.5;    // CHANGE HERE: every video stops here (seconds)
+const N = 20;        // the comic server's grid: 20 x 20, A1 - T20 (prompts/transcript-to-json.md)
+const ZC = 5;        // the zoom shows 5 x 5 cells
+const $ = (id) => document.getElementById(id);
+const v = $("v");
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition; // the browser's own speech-to-text
+let speech = !!SR;
+let acts = [], mode = "play"; // play | wait | talk | said | where | zoom
+let rec = null, pressT = 0, finalText = "", liveText = "", pending = null, zoomAt = null, editing = null, released = false;
+
+document.addEventListener("contextmenu", (e) => e.preventDefault()); // no copy / save menus on long presses
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, val) { try { localStorage.setItem(k, val); } catch {} } };
+if (store.get("gridPhoneLang")) $("langIn").value = store.get("gridPhoneLang");
+$("langIn").onchange = () => store.set("gridPhoneLang", $("langIn").value);
+$("noSpeech").hidden = speech;
+
+const show = (id) => { $("toast").classList.remove("on"); ["s-start", "s-rec", "s-done"].forEach((s) => ($(s).hidden = s !== id)); };
+let toastT;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2400); }
+const cellName = (c, r) => String.fromCharCode(65 + c) + (r + 1);
+const dancer = () => $("nameIn").value.trim() || "No name";
+
+// ---- Start ----
+function openVideo(url) { acts = []; renderActs(); v.src = url; $("recName").textContent = dancer(); show("s-rec"); setMode("play"); }
+$("file").onchange = (e) => { const f = e.target.files[0]; if (f) openVideo(URL.createObjectURL(f)); };
+$("testBtn").onclick = () => openVideo("test.mp4");
+
+// ---- Playing: never past 18.5 s ----
+const endT = () => Math.min(v.duration || END, END);
+v.onloadedmetadata = () => { $("seek").max = endT(); v.currentTime = 0; drawOv(); };
+$("playBtn").onclick = () => { if (v.paused) { if (v.currentTime >= endT() - 0.05) v.currentTime = 0; v.play().catch(() => {}); } else v.pause(); };
+$("seek").oninput = (e) => { v.pause(); v.currentTime = +e.target.value; };
+(function tick() {
+  if (v.currentTime > endT()) { v.pause(); v.currentTime = endT(); }
+  $("time").textContent = v.currentTime.toFixed(2) + " s";
+  if (document.activeElement !== $("seek")) $("seek").value = v.currentTime;
+  $("playBtn").textContent = v.paused ? "▶" : "❚❚";
+  requestAnimationFrame(tick);
+})();
+
+// ---- The round button: hold = the phone listens and writes your words; let go = check them, then tap where ----
+function setMic(st, label) {
+  const m = $("mic"); m.dataset.st = st;
+  m.textContent = label || { idle: "Hold to talk", wait: "Wait…", talk: "Talk now", off: "…", type: "＋ Type action" }[st];
+}
+function banner(cls, text) { const b = $("banner"); b.hidden = !text; b.className = cls; b.textContent = text || ""; }
+function showWords() {
+  const w = $("words"), t = (finalText + " " + liveText).trim();
+  w.hidden = !(mode === "wait" || mode === "talk");
+  w.className = t ? "" : "empty"; w.textContent = t || "Your words will show here";
+}
+
+function listen() {
+  finalText = ""; liveText = ""; released = false;
+  const r = (rec = new SR());
+  r.lang = $("langIn").value; r.continuous = true; r.interimResults = true;
+  r.onstart = () => { if (released || rec !== r) { try { r.abort(); } catch {} return; } setMode("talk"); try { navigator.vibrate?.(30); } catch {} };
+  r.onresult = (e) => {
+    let fin = "", live = "";
+    for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript + " ") : (live += e.results[i][0].transcript));
+    finalText = fin.trim(); liveText = live.trim(); showWords();
+  };
+  r.onerror = (e) => {
+    console.log("[speech] error", e.error);
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") { speech = false; setMode("play"); toast("The microphone isn't allowed, so type the actions instead"); }
+    else if (e.error === "network") toast("Speech-to-text needs internet");
+  };
+  r.onend = () => {
+    if (rec !== r) return; // an older listen that was let go too early
+    const text = (finalText + " " + liveText).trim().toLowerCase();
+    rec = null;
+    if (mode === "wait") { setMode(pending ? "again" : "play"); toast("Hold until it says Talk now"); return; }
+    if (mode !== "talk" && mode !== "ending") return;
+    if (!text) { setMode(pending ? "again" : "play"); toast("Nothing heard. Hold and say it again"); return; }
+    if (pending) pending.text = text; else pending = { t: pressT, text, cell: null };
+    setMode("said");
+  };
+  setMode("wait");
+  try { r.start(); } catch { setMode(pending ? "again" : "play"); }
+}
+$("mic").addEventListener("pointerdown", (e) => {
+  if (mode !== "play" && mode !== "again") return;
+  e.preventDefault();
+  if (mode === "play") { // a new action at this moment of the video ("again" keeps the action and its time)
+    v.pause(); pressT = v.currentTime; pending = null;
+    if (!speech) { pending = { t: pressT, text: "", cell: null }; typeAsk(); return; }
+  }
+  $("mic").setPointerCapture(e.pointerId);
+  listen();
+});
+const release = () => {
+  released = true;
+  if (mode === "wait") { try { rec?.abort(); } catch {} setMode(pending ? "again" : "play"); toast("Hold until it says Talk now"); return; }
+  if (mode === "talk") { mode = "ending"; setMic("off", "…"); banner("wait", "Writing it down…"); try { rec.stop(); } catch {} }
+};
+["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => $("mic").addEventListener(t, release));
+
+// "Say again": the round button listens once more for the same action (same time)
+$("sayAgain").onclick = () => setMode("again");
+$("typeIt").onclick = () => typeAsk(pending.text);
+
+// ---- Type it: fix the words by hand (also the way in when the browser has no speech-to-text) ----
+function typeAsk(text = "", forAct = null) {
+  editing = forAct;
+  $("typeTitle").textContent = forAct ? `Change action ${acts.indexOf(forAct) + 1}` : "Type the action";
+  $("typeIn").value = text; $("typeDlg").hidden = false; $("typeIn").focus();
+}
+$("typeForm").onsubmit = (e) => {
+  e.preventDefault();
+  const t = $("typeIn").value.trim().toLowerCase();
+  if (!t) return $("typeIn").focus();
+  $("typeDlg").hidden = true; $("typeIn").blur();
+  if (editing) { editing.text = t; editing = null; renderActs(); return; }
+  pending.text = t; setMode("said");
+};
+$("typeCancel").onclick = () => { $("typeDlg").hidden = true; if (!editing && mode === "play") pending = null; editing = null; };
+
+function setMode(m) {
+  mode = m;
+  const choosing = m === "said" || m === "where" || m === "zoom";
+  $("playRow").hidden = choosing; $("whereBar").hidden = !choosing; $("zoomOut").hidden = m !== "zoom";
+  $("saidRow").hidden = !choosing || m === "zoom";
+  $("sayAgain").hidden = !speech;
+  $("finishBtn").disabled = m !== "play";
+  $("zoom").hidden = m !== "zoom";
+  if (choosing && pending) $("said").textContent = `“${pending.text}”`;
+  if (m === "said") mode = "where"; // the words are shown; tapping the place means they are right
+  if (m === "play") { setMic(speech ? "idle" : "type"); banner("", ""); }
+  if (m === "again") { setMic("idle"); banner("where", "Hold the round button and say it again"); $("playRow").hidden = true; $("whereBar").hidden = false; $("finishBtn").disabled = true; }
+  if (m === "wait") { setMic("wait"); banner("wait", "Wait…"); }
+  if (m === "talk") { setMic("talk"); banner("talk", "● Talk now · let go when done"); }
+  if (choosing) { setMic("off", "Tap where"); banner(m === "zoom" ? "where low" : "where", m === "zoom" ? "Tap the exact cell" : "Right? Tap where it happens"); }
+  if (m === "zoom") drawZoom();
+  showWords(); drawOv();
+}
+
+// ---- The grid: where the video sits on the screen, the faint full grid, and the zoomed 5 x 5 part ----
+function vidRect() {
+  const s = $("stage").getBoundingClientRect(), vw = v.videoWidth || 9, vh = v.videoHeight || 16;
+  const k = Math.min(s.width / vw, s.height / vh), w = vw * k, h = vh * k;
+  return { x: (s.width - w) / 2, y: (s.height - h) / 2, w, h, sw: s.width, sh: s.height };
+}
+function prep(cv) {
+  const r = vidRect(), d = devicePixelRatio || 1;
+  cv.width = r.sw * d; cv.height = r.sh * d;
+  const g = cv.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.sw, r.sh);
+  return [g, r];
+}
+function drawOv() {
+  const [g, r] = prep($("ov"));
+  if (mode !== "where") return;
+  g.strokeStyle = "rgba(255,255,255,.3)"; g.lineWidth = 1;
+  for (let i = 0; i <= N; i++) {
+    const x = Math.round(r.x + (r.w * i) / N) + 0.5, y = Math.round(r.y + (r.h * i) / N) + 0.5;
+    g.beginPath(); g.moveTo(x, r.y); g.lineTo(x, r.y + r.h); g.moveTo(r.x, y); g.lineTo(r.x + r.w, y); g.stroke();
+  }
+}
+function drawZoom(hit) {
+  const [g, r] = prep($("zoom")), { c0, r0 } = zoomAt, vw = v.videoWidth, vh = v.videoHeight;
+  g.fillStyle = "#000"; g.fillRect(0, 0, r.sw, r.sh);
+  g.drawImage(v, (c0 * vw) / N, (r0 * vh) / N, (ZC * vw) / N, (ZC * vh) / N, r.x, r.y, r.w, r.h);
+  const cw = r.w / ZC, ch = r.h / ZC;
+  g.font = `700 ${Math.max(13, Math.min(18, cw / 3))}px system-ui,sans-serif`; g.textBaseline = "top";
+  for (let i = 0; i < ZC; i++) for (let j = 0; j < ZC; j++) {
+    const x = r.x + i * cw, y = r.y + j * ch, on = hit && hit.c === c0 + i && hit.r === r0 + j;
+    if (on) { g.fillStyle = "rgba(255,176,32,.55)"; g.fillRect(x, y, cw, ch); }
+    g.strokeStyle = on ? "#ffb020" : "rgba(255,255,255,.75)"; g.lineWidth = on ? 3 : 1.2; g.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1);
+    const label = cellName(c0 + i, r0 + j);
+    g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.75)"; g.strokeText(label, x + 5, y + 4);
+    g.fillStyle = "#fff"; g.fillText(label, x + 5, y + 4);
+  }
+}
+function cellAt(e, r, cols, rows, c0 = 0, r0 = 0) {
+  const s = $("stage").getBoundingClientRect(), x = e.clientX - s.left - r.x, y = e.clientY - s.top - r.y;
+  if (x < 0 || y < 0 || x > r.w || y > r.h) return null;
+  return { c: c0 + Math.min(cols - 1, Math.floor((x / r.w) * cols)), r: r0 + Math.min(rows - 1, Math.floor((y / r.h) * rows)) };
+}
+$("stage").addEventListener("click", (e) => {
+  const r = vidRect();
+  if (mode === "where") {
+    const h = cellAt(e, r, N, N); if (!h) return;
+    const clamp = (n) => Math.max(0, Math.min(N - ZC, n - Math.floor(ZC / 2)));
+    zoomAt = { c0: clamp(h.c), r0: clamp(h.r) };
+    setMode("zoom");
+  } else if (mode === "zoom") {
+    const h = cellAt(e, r, ZC, ZC, zoomAt.c0, zoomAt.r0); if (!h) return;
+    drawZoom(h);
+    setTimeout(() => addAction(cellName(h.c, h.r)), 220); // a short flash of the chosen cell
+  }
+});
+$("zoomOut").onclick = () => setMode("said");
+$("noPlace").onclick = () => addAction(null);
+$("cancelAct").onclick = () => { pending = null; setMode("play"); toast("Action cancelled"); };
+addEventListener("resize", () => { drawOv(); if (mode === "zoom") drawZoom(); });
+
+function addAction(cell) {
+  if (!pending) return;
+  const a = pending; a.cell = cell; acts.push(a); acts.sort((x, y) => x.t - y.t); pending = null;
+  setMode("play"); renderActs();
+  toast(`Added: ${a.text}${cell ? " · " + cell : ""}`);
+}
+function renderActs() {
+  $("acts").innerHTML = "";
+  acts.forEach((a, i) => {
+    const li = document.createElement("li");
+    const t = document.createElement("span"); t.className = "t";
+    t.append(`${i + 1}. ${a.t.toFixed(2)} s · `); const b = document.createElement("b"); b.textContent = a.cell || "no place"; t.append(b, ` · ${a.text}`);
+    const ed = document.createElement("button"); ed.textContent = "✎"; ed.setAttribute("aria-label", "Change the words");
+    ed.onclick = () => typeAsk(a.text, a);
+    const del = document.createElement("button"); del.textContent = "✕"; del.setAttribute("aria-label", "Delete");
+    del.onclick = () => { acts.splice(acts.indexOf(a), 1); renderActs(); toast("Action deleted"); };
+    li.append(t, ed, del); $("acts").append(li);
+  });
+  $("count").textContent = acts.length ? `${acts.length} action${acts.length > 1 ? "s" : ""}` : "No actions yet";
+  $("acts").scrollTop = 1e6;
+}
+
+// ---- Finish: one text in the shape the comic server's prompt reads ("Action ..., time ..., target cell ...") ----
+function serverText() {
+  const name = dancer(), spelled = name.toUpperCase().split(/\s+/).map((w) => [...w].join("-")).join(" ");
+  const lines = [`The account is ${name}, spelled ${spelled}.`];
+  acts.forEach((a) => lines.push(`Action ${a.text}, time ${a.t.toFixed(3)}${a.cell ? `, target cell ${a.cell}` : ""}.`));
+  return lines.join("\n");
+}
+$("finishBtn").onclick = () => {
+  if (!acts.length) return toast("Add at least one action first");
+  v.pause(); $("outText").value = serverText(); show("s-done");
+};
+$("copyBtn").onclick = async () => {
+  try { await navigator.clipboard.writeText($("outText").value); toast("Copied"); }
+  catch { $("outText").select(); toast("Select the text and copy it"); }
+};
+$("backRec").onclick = () => { show("s-rec"); setMode("play"); };
+$("nextBtn").onclick = () => { acts = []; renderActs(); v.removeAttribute("src"); v.load(); $("file").value = ""; show("s-start"); };
+}
+</script>
+</body>
+</html>
