@@ -143,8 +143,8 @@ button:disabled{opacity:.4}
 <script>
 {
 const END = 18.5;    // CHANGE HERE: every video stops here (seconds)
-const N = 20;        // the comic server's grid: 20 x 20, A1 - T20 (prompts/transcript-to-json.md)
-const ZC = 5;        // the zoom shows 5 x 5 cells
+const N = 26;        // the grid: 26 x 26, A1 - Z26, the same as the computer Grid Player and the comic server (prompts/transcript-to-json.md)
+const ZC = 6;        // the zoom shows 6 x 6 cells
 const $ = (id) => document.getElementById(id);
 const v = $("v");
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition; // the browser's own speech-to-text
@@ -278,7 +278,7 @@ function setMode(m) {
   showWords(); drawOv();
 }
 
-// ---- The grid: where the video sits on the screen, the faint full grid, and the zoomed 5 x 5 part ----
+// ---- The grid: where the video sits on the screen, the faint full grid, and the zoomed 6 x 6 part ----
 function vidRect() {
   const s = $("stage").getBoundingClientRect(), vw = v.videoWidth || 9, vh = v.videoHeight || 16;
   const k = Math.min(s.width / vw, s.height / vh), w = vw * k, h = vh * k;
